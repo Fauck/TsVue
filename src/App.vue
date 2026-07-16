@@ -26,28 +26,35 @@
         @delete="deleteTask"
       />
     </ul>
+
+    <hr />
+
+    <!-- 練習用：隨機使用者卡片（非同步資料範例），掛在這裡方便直接在瀏覽器預覽 -->
+    <RandomUserCard />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import TaskItem from './components/TaskItem.vue'
+import RandomUserCard from './components/RandomUserCard.vue'
 import type { Task } from './types/task'
+import { useLocalStorage } from './composables/useLocalStorage'
 
-// ---------- 響應式資料 ----------
-// 使用 ref<Task[]> 明確標註這是一個「Task 陣列」的響應式資料，
-// 之後對 tasks.value 做任何操作，TypeScript 都會依照 Task 的結構做型別檢查。
-const tasks = ref<Task[]>([
-  { id: 1, title: '學習 Vue 3 Composition API', completed: false },
-  { id: 2, title: '學習 TypeScript 基礎型別', completed: false },
-  { id: 3, title: '練習 Props 與 Emits', completed: true },
+// ---------- 響應式資料（具備持久化） ----------
+// 用 useLocalStorage<Task[]> 取代原本的 ref<Task[]>：
+// - 泛型參數 <Task[]> 讓這個 composable 回傳的資料維持完整的 Task[] 型別，
+//   在 tasks.value 上操作依然享有完整的型別檢查與自動補全。
+// - 第一次進入頁面時，若 localStorage 沒有資料，會使用第二個參數（預設值）；
+//   之後每次 tasks.value 改變，都會自動寫回 localStorage，重新整理頁面資料也不會消失。
+const tasks = useLocalStorage<Task[]>('tasks', [
+  { id: 1, title: '學習 Vue 3 Composition API', completed: false, createdAt: Date.now() },
+  { id: 2, title: '學習 TypeScript 基礎型別', completed: false, createdAt: Date.now() },
+  { id: 3, title: '練習 Props 與 Emits', completed: true, createdAt: Date.now() },
 ])
 
 // 用來綁定「新增任務」輸入框的內容
 const newTaskTitle = ref<string>('')
-
-// 用來產生新任務 id 的計數器（簡單示範，實務上通常用後端產生的 id 或 uuid）
-let nextId = 4
 
 // ---------- computed 計算屬性 ----------
 // computed 會依據 tasks 的內容自動重新計算，並具備快取效果：
@@ -63,10 +70,15 @@ function addTask(): void {
   const title = newTaskTitle.value.trim()
   if (!title) return // 避免新增空白任務
 
+  // id 由現有任務中的最大值 + 1 產生（而不是用一個模組層級的計數器），
+  // 這樣即使頁面重新整理、tasks 從 localStorage 還原回來，也不會產生重複的 id。
+  const nextId = tasks.value.reduce((max, t) => Math.max(max, t.id), 0) + 1
+
   tasks.value.push({
-    id: nextId++,
+    id: nextId,
     title,
     completed: false,
+    createdAt: Date.now(),
   })
 
   newTaskTitle.value = '' // 新增完成後清空輸入框
